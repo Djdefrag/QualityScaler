@@ -230,6 +230,10 @@ IRCNN_models      = [ "IRCNN_Mx1",   "IRCNN_Lx1"   ]
 PLKSR_models  = [ "NomosWebPhoto_RealPLKSRx4" ]
 SwinIR_models = [ "SwinIRLargex4" ]
 
+# SwinIR's ONNX export hardcodes the 8px attention-window split (H//8, 8, W//8, 8):
+# model input H/W must be divisible by 8 or the Reshape nodes crash (DirectML/CPU).
+SWINIR_WINDOW_SIZE = 8
+
 AI_models_list = ( 
     LVA_models          + MENU_LIST_SEPARATOR +
     RealESR_models      + MENU_LIST_SEPARATOR + 
@@ -786,6 +790,7 @@ class AI_upscale:
         image          = image.astype(float32, copy=False)
         image_mode     = get_image_mode(image)
         image, norm_range = self.normalize_image(image, original_dtype)
+        image, pad_h, pad_w = self._pad_for_window_alignment(image)
 
         match image_mode:
             case "RGB":
@@ -794,7 +799,7 @@ class AI_upscale:
                 onnx_output  = self.postprocess_output(onnx_output)
                 output_image = self.de_normalize_image(onnx_output, norm_range)
 
-                return output_image
+                return self._crop_window_alignment(output_image, pad_h, pad_w)
             
             case "RGBA":
                 alpha = image[:, :, 3]
@@ -822,7 +827,7 @@ class AI_upscale:
                 onnx_output_image[:, :, 3] = onnx_output_alpha
                 output_image = self.de_normalize_image(onnx_output_image, norm_range)
 
-                return output_image
+                return self._crop_window_alignment(output_image, pad_h, pad_w)
             
             case "Grayscale":
                 image = opencv_cvtColor(image, COLOR_GRAY2RGB)
@@ -833,10 +838,10 @@ class AI_upscale:
                 output_image = opencv_cvtColor(onnx_output, COLOR_RGB2GRAY)
                 output_image = self.de_normalize_image(output_image, norm_range)
 
-                return output_image
+                return self._crop_window_alignment(output_image, pad_h, pad_w)
 
             case _:
-                return image
+                return self._crop_window_alignment(image, pad_h, pad_w)
 
     def _tile_feather_weights(self, length: int, ramp: int) -> numpy_ndarray:
         # Linear ramp 0->1 over the first/last "ramp" pixels, flat 1 in the middle,
@@ -848,6 +853,30 @@ class AI_upscale:
             weights[:r]        = edge
             weights[length-r:] = edge[::-1]
         return weights
+
+    def _pad_for_window_alignment(self, image: numpy_ndarray) -> tuple:
+        # SwinIR requires H/W divisible by its attention window size: pad bottom/right
+        # (replicate) so any input size is accepted, the extra pixels are cropped later.
+        # 'edge' instead of 'reflect' because reflect fails when pad >= dimension.
+        if self.selected_AI_model not in SwinIR_models:
+            return image, 0, 0
+
+        img_height, img_width = get_image_resolution(image)
+        window                = SWINIR_WINDOW_SIZE
+        pad_h                 = (window - img_height % window) % window
+        pad_w                 = (window - img_width  % window) % window
+
+        if pad_h == 0 and pad_w == 0:
+            return image, 0, 0
+
+        pad_cfg = ((0, pad_h), (0, pad_w), (0, 0)) if image.ndim == 3 else ((0, pad_h), (0, pad_w))
+        return numpy_pad(image, pad_cfg, mode = 'edge'), pad_h, pad_w
+
+    def _crop_window_alignment(self, image: numpy_ndarray, pad_h: int, pad_w: int) -> numpy_ndarray:
+        # Remove the upscaled pixels produced by the window-alignment padding
+        if pad_h == 0 and pad_w == 0:
+            return image
+        return image[:image.shape[0] - pad_h * self.upscale_factor, :image.shape[1] - pad_w * self.upscale_factor]
 
     def AI_upscale_with_tilling(self, image: numpy_ndarray) -> numpy_ndarray:
         OVERLAP = 16
@@ -2863,7 +2892,8 @@ def build_processing_config() -> Optional[ProcessingConfig]:
         return None
 
     vram_multiplier  = VRAM_model_usage.get(selected_AI_model, 1)
-    tiles_resolution = int(vram_multiplier * vram_limiter_gb * 100)
+    raw_tiles        = int(vram_multiplier * vram_limiter_gb * 100)
+    tiles_resolution = max(64, (raw_tiles // 64) * 64)
 
     return ProcessingConfig(
         selected_file_list         = selected_file_list,
