@@ -216,6 +216,8 @@ VRAM_model_usage = {
     'MSharpx4':        1.5,
     'IRCNN_Mx1':       4,
     'IRCNN_Lx1':       4,
+    'NomosWebPhoto_RealPLKSRx4': 1.5,  # Added PLKSR
+    'SwinIRLargex4':              0.75, # Added SwinIR (smaller tiles due to high VRAM overhead)
 }
 
 MENU_LIST_SEPARATOR = [ "----" ]
@@ -225,6 +227,12 @@ BSRGAN_models     = [ "BSRGANx2",    "BSRGANx4"    ]
 RealESRGAN_models = [ "RealESRGANx4"               ]
 MSharp_models     = [ "MSharpx4"                   ]
 IRCNN_models      = [ "IRCNN_Mx1",   "IRCNN_Lx1"   ]
+PLKSR_models  = [ "NomosWebPhoto_RealPLKSRx4" ]
+SwinIR_models = [ "SwinIRLargex4" ]
+
+# SwinIR's ONNX export hardcodes the 8px attention-window split (H//8, 8, W//8, 8):
+# model input H/W must be divisible by 8 or the Reshape nodes crash (DirectML/CPU).
+SWINIR_WINDOW_SIZE = 8
 
 AI_models_list = ( 
     LVA_models          + MENU_LIST_SEPARATOR +
@@ -232,7 +240,9 @@ AI_models_list = (
     BSRGAN_models       + MENU_LIST_SEPARATOR +
     RealESRGAN_models   + MENU_LIST_SEPARATOR +
     MSharp_models       + MENU_LIST_SEPARATOR +
-    IRCNN_models
+    IRCNN_models        + MENU_LIST_SEPARATOR +
+    PLKSR_models        + MENU_LIST_SEPARATOR +
+    SwinIR_models
 )
 
 zoom_option_list       = [ "50%", "75%", "100%", "125%", "150%", "175%" ]
@@ -652,9 +662,23 @@ class AI_upscale:
         self.selected_gpu        = selected_gpu
         self.input_resize_factor = input_resize_factor
         self.tiles_resolution    = tiles_resolution
+        
+        # ONNX file path resolver
+        def resolve_model_path(model_name: str) -> str:
+            base_folder = f"AI-onnx{os_separator}"
+            candidates = [
+                f"{base_folder}{model_name}_fp16.onnx",
+                f"{base_folder}{model_name}_fp32.onnx",
+                f"{base_folder}{model_name}.onnx"
+            ]
+            for path in candidates:
+                full_path = find_by_relative_path(path)
+                if os_path_exists(full_path):
+                    return full_path
+            # Fallback to default naming convention if not found yet
+            return find_by_relative_path(f"{base_folder}{model_name}_fp16.onnx")
 
-        # Calculated variables
-        self.selected_AI_model_path = find_by_relative_path(f"AI-onnx{os_separator}{self.selected_AI_model}_fp16.onnx")
+        self.selected_AI_model_path = resolve_model_path(self.selected_AI_model)
         self.upscale_factor         = get_model_upscale_factor(self.selected_AI_model)
 
         # Variable assigned later 
@@ -766,6 +790,7 @@ class AI_upscale:
         image          = image.astype(float32, copy=False)
         image_mode     = get_image_mode(image)
         image, norm_range = self.normalize_image(image, original_dtype)
+        image, pad_h, pad_w = self._pad_for_window_alignment(image)
 
         match image_mode:
             case "RGB":
@@ -774,7 +799,7 @@ class AI_upscale:
                 onnx_output  = self.postprocess_output(onnx_output)
                 output_image = self.de_normalize_image(onnx_output, norm_range)
 
-                return output_image
+                return self._crop_window_alignment(output_image, pad_h, pad_w)
             
             case "RGBA":
                 alpha = image[:, :, 3]
@@ -802,7 +827,7 @@ class AI_upscale:
                 onnx_output_image[:, :, 3] = onnx_output_alpha
                 output_image = self.de_normalize_image(onnx_output_image, norm_range)
 
-                return output_image
+                return self._crop_window_alignment(output_image, pad_h, pad_w)
             
             case "Grayscale":
                 image = opencv_cvtColor(image, COLOR_GRAY2RGB)
@@ -813,10 +838,10 @@ class AI_upscale:
                 output_image = opencv_cvtColor(onnx_output, COLOR_RGB2GRAY)
                 output_image = self.de_normalize_image(output_image, norm_range)
 
-                return output_image
+                return self._crop_window_alignment(output_image, pad_h, pad_w)
 
             case _:
-                return image
+                return self._crop_window_alignment(image, pad_h, pad_w)
 
     def _tile_feather_weights(self, length: int, ramp: int) -> numpy_ndarray:
         # Linear ramp 0->1 over the first/last "ramp" pixels, flat 1 in the middle,
@@ -828,6 +853,30 @@ class AI_upscale:
             weights[:r]        = edge
             weights[length-r:] = edge[::-1]
         return weights
+
+    def _pad_for_window_alignment(self, image: numpy_ndarray) -> tuple:
+        # SwinIR requires H/W divisible by its attention window size: pad bottom/right
+        # (replicate) so any input size is accepted, the extra pixels are cropped later.
+        # 'edge' instead of 'reflect' because reflect fails when pad >= dimension.
+        if self.selected_AI_model not in SwinIR_models:
+            return image, 0, 0
+
+        img_height, img_width = get_image_resolution(image)
+        window                = SWINIR_WINDOW_SIZE
+        pad_h                 = (window - img_height % window) % window
+        pad_w                 = (window - img_width  % window) % window
+
+        if pad_h == 0 and pad_w == 0:
+            return image, 0, 0
+
+        pad_cfg = ((0, pad_h), (0, pad_w), (0, 0)) if image.ndim == 3 else ((0, pad_h), (0, pad_w))
+        return numpy_pad(image, pad_cfg, mode = 'edge'), pad_h, pad_w
+
+    def _crop_window_alignment(self, image: numpy_ndarray, pad_h: int, pad_w: int) -> numpy_ndarray:
+        # Remove the upscaled pixels produced by the window-alignment padding
+        if pad_h == 0 and pad_w == 0:
+            return image
+        return image[:image.shape[0] - pad_h * self.upscale_factor, :image.shape[1] - pad_w * self.upscale_factor]
 
     def AI_upscale_with_tilling(self, image: numpy_ndarray) -> numpy_ndarray:
         OVERLAP = 16
@@ -2843,7 +2892,8 @@ def build_processing_config() -> Optional[ProcessingConfig]:
         return None
 
     vram_multiplier  = VRAM_model_usage.get(selected_AI_model, 1)
-    tiles_resolution = int(vram_multiplier * vram_limiter_gb * 100)
+    raw_tiles        = int(vram_multiplier * vram_limiter_gb * 100)
+    tiles_resolution = max(64, (raw_tiles // 64) * 64)
 
     return ProcessingConfig(
         selected_file_list         = selected_file_list,
@@ -3243,6 +3293,21 @@ class App():
                 " - Tips: AI sharpening - OFF"
                 "\n",
 
+                "\n"
+                "NomosWebPhoto_RealPLKSRx4"
+                "\n"
+                " - Target: Fast, natural photorealistic image upscaling"
+                "\n"
+                " - Tips: Great for web photos; avoids harsh edge artifacts and halos"
+                "\n",
+
+                "\n"
+                "SwinIRLargex4"
+                "\n"
+                " - Target: Ultra high-fidelity image & artwork upscaling"
+                "\n"
+                " - Tips: Preserves fine texture and line art without artifacts; slower processing time"
+                "\n",
             ]
 
             open_info_messagebox("AI model", "Select the AI model based on your content type", option_list)

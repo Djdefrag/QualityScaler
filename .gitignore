@@ -1,0 +1,5 @@
+/AI-onnx
+__pycache__/
+*.log
+nul
+hf-repo/
