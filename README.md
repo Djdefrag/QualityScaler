@@ -60,9 +60,6 @@ QualityScaler is a Windows app powered by AI to enhance, upscale and de-noise ph
 - Light, Dark and System themes
 - Privacy focused - processing runs locally; an internet connection is only needed to download the models and FFmpeg
 
-## 🎬 How to use QualityScaler?
-[movie_max_vp9.webm](https://github.com/user-attachments/assets/4a1984be-c8c8-464b-a3d1-43445635b165)
-
 ## 🤖 Other AI projects
 - [RealScaler](https://github.com/Djdefrag/RealScaler) - image/video AI upscaler (Real-ESRGAN)
 - [FluidFrames.RIFE](https://github.com/Djdefrag/FluidFrames.RIFE) - video AI frame generation
@@ -90,7 +87,7 @@ QualityScaler is completely written in Python, from backend to frontend.
 **Prerequisites**
 - [Python](https://www.python.org/downloads/) installed on your PC. Use a version compatible with `onnxruntime-directml==1.24.4`.
 - [VSCode](https://code.visualstudio.com/) installed on your PC
-- [AI models](https://gofile.io/d/gnl30JIs) downloaded
+- [AI models](https://gofile.io/d/2JtkMMNk) downloaded
 - [ffmpeg.exe](https://www.gyan.dev/ffmpeg/builds/) downloaded (release build > ffmpeg-release-essentials.7z)
 
 **Getting started**
