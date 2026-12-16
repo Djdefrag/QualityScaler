@@ -16,7 +16,7 @@
     </div>
     <br>
     <div align="center">
-        <img src="https://github.com/user-attachments/assets/040e3880-3adb-478a-9a82-df2c5dc12fad">
+        <img src="https://github.com/user-attachments/assets/4a53b5a4-d2fb-4574-8fee-53f81f75f879">
     </div>
 </body>
 </html>
@@ -88,7 +88,7 @@ QualityScaler is completely written in Python, from backend to frontend.
 **Prerequisites**
 - [Python](https://www.python.org/downloads/) installed on your PC
 - [VSCode](https://code.visualstudio.com/) installed on your PC
-- [AI models](https://gofile.io/d/b4Ds9u) downloaded
+- [AI models](https://gofile.io/d/gnl30JIs) downloaded
 - [ffmpeg.exe](https://www.gyan.dev/ffmpeg/builds/) downloaded (release build > ffmpeg-release-essentials.7z)
 
 **Getting started**
