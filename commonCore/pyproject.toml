@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "commonCore"
+version = "0.1.0"
+description = "Shared non-UI building blocks of the media-processing apps"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+    "psutil",
+    "pywin32; sys_platform == 'win32'",
+    "winotify; sys_platform == 'win32'",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["commonCore*"]
