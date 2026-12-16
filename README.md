@@ -97,9 +97,7 @@ QualityScaler is completely written in Python, from backend to frontend.
 - Download the project on your PC (green button Code > Download ZIP)
 - Extract the project from the .zip
 - Keep the `commonCore` and `commonUI` folders in the project root, next to `QualityScaler.py`. They are included in this repository.
-- Extract the ONNX model files directly into the `/AI-onnx` folder, not into a nested subfolder. QualityScaler expects these filenames:
-  `BSRGANx2_fp16.onnx`, `BSRGANx4_fp16.onnx`, `IRCNN_Lx1_fp16.onnx`, `IRCNN_Mx1_fp16.onnx`, `LVAx2_fp16.onnx`, `MSharpx4_fp16.onnx`, `RealESR_Ax4_fp16.onnx`, `RealESR_Gx4_fp16.onnx`, `RealESRGANx4_fp16.onnx`.
-- TinySRx4 requires all three additional files: `tinysr_vae_encoder_fp16.onnx`, `tinysr_transformer_fp16.onnx` and `tinysr_vae_decoder_fp16.onnx`. If they are not included in the model download, download them separately.
+- Extract the ONNX model files directly into the `/AI-onnx` folder, not into a nested subfolder.
 - Extract `ffmpeg.exe` directly into `/Assets`, so its path is `/Assets/ffmpeg.exe`.
 - Open the project with VSCode (drag & drop the project directory onto VSCode)
 - Click on `QualityScaler.py` in the left sidebar (VSCode will ask to install the Python extension)
