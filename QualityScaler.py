@@ -532,7 +532,7 @@ class AI_upscale:
 
         model_paths = {
             "encoder": "tinysr_vae_encoder_fp16.onnx",
-            "transformer": "tinysr_transformer_fp16.onnx",
+            "transformer": "tinysr_transformer_int8.onnx",
             "decoder": "tinysr_vae_decoder_fp16.onnx",
         }
         dimension_overrides = {
