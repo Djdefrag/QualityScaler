@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "commonUI"
+version = "0.2.0"
+description = "Reusable Fluent-style CustomTkinter components"
+requires-python = ">=3.10"
+dependencies = [
+    "customtkinter>=5.2.2",
+    "pillow",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["commonUI*"]
